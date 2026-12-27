@@ -1,34 +1,36 @@
-# Workflow HTTP API 接口说明
+**English** · [简体中文](https://github.com/SapiensStack/mesh/blob/main/docs/http-api.zh-CN.md)
 
-本文档依据当前代码实现整理，覆盖 WFE 服务对外暴露的全部 HTTP 接口。接口实现入口为：
+# Workflow HTTP API
 
-- REST API：`src/http/routes/workflow.ts`
-- MCP Streamable HTTP：`src/http/server.ts`
-- 业务处理与返回结构：`src/http/handlers/workflow.ts`
+WFE exposes the HTTP endpoints described below. The implementation lives in these files.
 
-> 文档基线：2026-09-14。本文描述的是当前实现，而非历史设计稿。
-> `/web/*` 是前端静态资源及 SPA fallback，不属于 API，故不在接口清单中展开。
+- REST API: `src/http/routes/workflow.ts`
+- MCP Streamable HTTP: `src/http/server.ts`
+- Operations processing and return structure: `src/http/handlers/workflow.ts`
 
-## 1. 基本约定
+> This reference describes the implementation as of 2026-09-14.
+> `/web/*` is a front-end static resource and SPA fallback, which is not part of API and therefore is not included in the interface list.
 
-### 1.1 服务地址
+## 1. Conventions
 
-- REST Base URL：`{WFE_BASE_URL}/api/workflow`
-- MCP Endpoint：`{WFE_BASE_URL}/mcp`
-- 默认监听地址：`0.0.0.0:{WFE_PORT}`
-- `{WFE_BASE_URL}` 通常取 `WFE_HOST`；未配置时使用服务启动时推导出的本机地址和 `WFE_PORT`
+### 1.1 Service URLs
 
-示例：
+- REST Base URL: `{WFE_BASE_URL}/api/workflow`
+- MCP Endpoint: `{WFE_BASE_URL}/mcp`
+- Default listening address: `0.0.0.0:{WFE_PORT}`
+- `{WFE_BASE_URL}` uses `WFE_HOST` when configured. Otherwise WFE derives it from the local address at startup and `WFE_PORT`.
+
+Example:
 
 ```text
 http://localhost:3201/api/workflow
 ```
 
-### 1.2 数据格式
+### 1.2 Data Format
 
-- 请求体使用 `application/json`。
-- 成功响应均为 JSON；REST 接口当前通常返回 HTTP `200`，未使用 `201` 或 `204`。
-- 通用错误响应：
+- The requested body uses `application/json`.
+- The successful response is JSON; the REST interface currently normally returns HTTP `200`, without using `201` or `204`.
+- Universal Error Response:
 
 ```json
 {
@@ -36,63 +38,63 @@ http://localhost:3201/api/workflow
 }
 ```
 
-- 数据库实体字段使用 `snake_case`，业务 DTO 多使用 `camelCase`。具体以各接口响应示例为准。
-- 所有数值时间戳均为 Unix 毫秒；健康检查的 `time` 为 ISO 8601 字符串。
+- Database entities use `snake_case`. DTOs generally use `camelCase`. Check the response examples for each endpoint.
+- All numeric timestamps are Unix milliseconds; the health check for `time` is ISO 8601 string.
 
-### 1.3 当前鉴权规则
+### 1.3 Authentication and authorization
 
-| 接口范围 | 鉴权方式 |
-|---|---|
-| `GET /logs` | `Authorization: Bearer <admin-token>`，或 `x-api-token: <agent-token>`；agent token 对应用户必须为 `agent` |
-| `GET/POST /tasks/...` | 查询参数 `token`，HMAC 签名，有效期默认 14 天，并绑定表单类型、实例、节点和 owner；owner 必须为 `person` |
-| `GET/POST /reviews/...` | 同上 |
-| `POST /reminders/:id/cancel`、`POST /reminders/:id/run-once` | 请求体传 `viewerKind`、`viewerId`，由 Sabio 管理端身份校验；`person` 还必须是该提醒的 `report_to` |
-| `POST /save`、`POST /start`、模板生成正式 workflow 的接口 | `x-api-token: <agent-token>`；创建者由鉴权身份覆盖，启动者必须是创建者 |
-| workflow 进度、定义、实例和模版查询接口，以及实例 pause/resume 接口 | Agent 使用 `x-api-token`，仅查看或操作自己创建的资源；person 管理后台令牌由 Sabio 代理按公司成员创建者范围过滤实例列表，不能操作其他人创建的实例；admin 使用管理令牌保持全量权限。模版额外包含 `system` 公共模版 |
-| WFE 自身 Web 页面发起的只读查询 | 请求头 `x-wfe-web-access: 1`；仅豁免进度、定义、实例和模版 GET 查询，不适用于任何写接口 |
-| 其他未单列 REST 接口 | 当前实现未做统一认证或授权校验 |
-| `/mcp` | 请求头 `x-api-token` 必填，并通过 Sabio `GET /api/auth/me` 验证 |
+| Endpoint | Requirements |
+| --- | --- |
+| `GET /logs` | `Authorization: Bearer <admin-token>` or `x-api-token: <agent-token>` belonging to an `agent` |
+| `GET/POST /tasks/...` | An HMAC-signed query `token` bound to the form type, instance, node and owner. Valid for 14 days by default. The owner must be a `person`. |
+| `GET/POST /reviews/...` | Same as task forms |
+| `POST /reminders/:id/cancel`, `POST /reminders/:id/run-once` | Supply `viewerKind` and `viewerId` in the body. Sabio verifies the admin console identity. A `person` must also be the reminder's `report_to`. |
+| `POST /save`, `POST /start` and template-based workflow creation | Use `x-api-token: <agent-token>`. The authenticated identity determines the creator. Only the creator can launch a workflow. |
+| Progress, definition, instance and template queries, pause and resume | Agents using `x-api-token` can access only their own resources. Sabio filters person accounts by company membership and prevents operations on others' instances. Administrators have full access. Shared `system` templates are included. |
+| Read-only WFE web requests | `x-wfe-web-access: 1` applies only to GET queries for progress, definitions, instances and templates. It never authorizes writes. |
+| Other REST endpoints | No uniform authentication or authorization policy |
+| `/mcp` | WFE validates the required `x-api-token` header through Sabio's `GET /api/auth/me`. |
 
-> 安全提示：`terminate`、`revert`、定义删除、提醒查询及内部 `teamchat-context` 接口当前仍未统一认证。若服务暴露到非可信网络，应先在网关限制访问，或补充统一认证授权。
+> **Deployment warning** Authentication varies across `terminate`, `revert`, definition deletion, reminder queries and internal `teamchat-context` endpoints. Restrict gateway access or enforce consistent authorization before exposing WFE to untrusted networks.
 
-> `x-wfe-web-access` 是无登录 Web 页面使用的来源标记，不是安全凭据，外部调用方可以伪造。该标记按产品约定仅用于只读展示豁免；生产部署仍应通过网关限制 WFE API 的网络访问范围。
+> The `x-wfe-web-access` marker does not prove identity. Enforce network access controls at the production gateway.
 
-### 1.4 接口总览
+### 1.4 Interface Overview
 
-| 方法 | 路径 | 用途 | 鉴权 |
+| Method | Path | Purpose | authorization |
 |---|---|---|---|
-| GET | `/ping` | 健康检查 | 无 |
-| GET | `/logs` | 分页读取运行日志 | 管理员或 Agent token |
-| POST | `/save` | 保存工作流定义 | Agent token |
-| POST | `/start` | 启动已保存的工作流 | 创建者 Agent token |
-| GET | `/progress` | 查询实例进展 | 创建者 Agent token 或 admin token |
-| POST | `/report` | 提交工作流汇报 | 无 |
-| POST | `/terminate` | 终止实例 | 无 |
-| POST | `/revert` | 回退实例到历史节点 | 无 |
-| POST | `/instances/:instanceId/pause` | 暂停实例 | 创建者 Agent token 或 admin token |
-| POST | `/instances/:instanceId/resume` | 恢复实例 | 创建者 Agent token 或 admin token |
-| GET | `/instances` | 分页查询实例 | 创建者 Agent token 或 admin token |
-| GET | `/instances/:instanceId` | 查询实例详情 | 创建者 Agent token 或 admin token |
-| GET | `/instances/:instanceId/steps/:stepId/history` | 查询节点执行历史 | 创建者 Agent token 或 admin token |
-| GET | `/instances/:instanceId/steps/:stepId/teamchat-context` | 查询节点群聊成员上下文 | 无 |
-| GET | `/tasks/:instanceId/:stepId` | 获取真人任务表单数据 | 表单 token |
-| POST | `/tasks/:instanceId/:stepId/submit` | 提交真人任务反馈 | 表单 token |
-| GET | `/reviews/:instanceId/:stepId` | 获取真人审批表单数据 | 表单 token |
-| POST | `/reviews/:instanceId/:stepId/submit` | 提交真人审批结果 | 表单 token |
-| GET | `/definitions/:workflowId` | 获取工作流定义 | 创建者 Agent token 或 admin token |
-| DELETE | `/definitions/:workflowId` | 删除工作流定义 | 请求体声明创建者 ID |
-| POST | `/templates` | 新增或更新模板 | 创建者 Agent token |
-| GET | `/templates` | 分页查询模板 | Agent token 或 admin token |
-| GET | `/templates/:templateId` | 查询模板详情 | Agent token 或 admin token |
-| POST | `/templates/:templateId/save` | 从模板生成并保存定义 | 创建者 Agent token |
-| POST | `/templates/:templateId/start` | 从模板生成定义并启动 | 创建者 Agent token |
-| GET | `/reminders` | 分页查询定时提醒 | 无 |
-| GET | `/reminders/:id` | 查询定时提醒详情 | 无 |
-| POST | `/reminders/:id/cancel` | 取消定时提醒 | 管理端查看者身份 |
-| POST | `/reminders/:id/run-once` | 立即触发一次提醒 | 管理端查看者身份 |
-| MCP | `/mcp` | MCP Streamable HTTP 协议入口 | Agent token |
+| GET | `/ping` | Health check | None |
+| GET | `/logs` | Read paginated runtime logs | Administrator or Agent token |
+| POST | `/save` | Save workflow definition | Agent token |
+| POST | `/start` | Start Saved Workflow | Creator |
+| GET | `/progress` | Query progress | Creator agent token or admin token |
+| POST | `/report` | Submit Workflow Report | None |
+| POST | `/terminate` | Abort | None |
+| POST | `/revert` | Back to history | None |
+| POST | `/instances/:instanceId/pause` | Pause | Creator agent token or admin token |
+| POST | `/instances/:instanceId/resume` | Restore | Creator agent token or admin token |
+| GET | `/instances` | Paginated list | Creator agent token or admin token |
+| GET | `/instances/:instanceId` | Find instance details | Creator agent token or admin token |
+| GET | `/instances/:instanceId/steps/:stepId/history` | Query node execution history | Creator agent token or admin token |
+| GET | `/instances/:instanceId/steps/:stepId/teamchat-context` | Query for node group Chat membership context | None |
+| GET | `/tasks/:instanceId/:stepId` | Fetch Real Task Form Data | Form token |
+| POST | `/tasks/:instanceId/:stepId/submit` | Submission of feedback on actual assignments | Form token |
+| GET | `/reviews/:instanceId/:stepId` | Getting Real People Approving Form Data | Form token |
+| POST | `/reviews/:instanceId/:stepId/submit` | Presenting the results of the actual approvals | Form token |
+| GET | `/definitions/:workflowId` | Get workflow definition | Creator agent token or admin token |
+| DELETE | `/definitions/:workflowId` | Remove workflow definition | Requester Declaration Creator ID |
+| POST | `/templates` | Add or Update template | Creator |
+| GET | `/templates` | Paginated list | Agent Token or admin token |
+| GET | `/templates/:templateId` | Query template details | Agent Token or admin token |
+| POST | `/templates/:templateId/save` | Generate and save definitions from template | Creator |
+| POST | `/templates/:templateId/start` | Generate definition from template and start | Creator |
+| GET | `/reminders` | Paginated list Timed Reminder | None |
+| GET | `/reminders/:id` | Query Time Reminder Details | None |
+| POST | `/reminders/:id/cancel` | Cancel a reminder | Admin console identity |
+| POST | `/reminders/:id/run-once` | Trigger an immediate reminder | Admin console identity |
+| MCP | `/mcp` | MCP Streamable HTTP protocol entry | Agent token |
 
-## 2. 公共数据模型
+## 2. Public data models
 
 ### 2.1 WorkflowDefinitionInput / WorkflowDefinitionJSON
 
@@ -112,31 +114,31 @@ type WorkflowDefinitionInput = {
 }
 ```
 
-创建接口接收 `WorkflowDefinitionInput`，其中 `workflowId` 可选。保存后形成的标准 `WorkflowDefinitionJSON` 中，`workflowId` 始终存在。
+Creates an interface to receive `WorkflowDefinitionInput`, of which `workflowId` is optional. The `WorkflowDefinitionJSON` standard after saving, `workflowId` always exists.
 
-调用方不提供 `workflowId` 时，WFE 按以下格式生成：
+When the caller does not provide `workflowId`, WFE is generated in the following format:
 
 ```text
 wf_{name-slug}_{YYMMDD}_{nanoid(8)}
 ```
 
-- `name-slug`：流程名称转小写，连续非 `a-z`、数字、下划线、连字符的内容替换为 `-`，去除首尾 `-`，最多保留 24 个字符。
-- 名称无法形成有效英文 slug（例如纯中文名称）时使用 `workflow`。
-- 日期来自 UTC 日期，格式为两位年份、月份和日期。
-- 末尾为 8 位 Nano ID 随机串。
-- 例如：`Requirement Review V2` 可生成 `wf_requirement-review-v2_260914_V1StGXR8`。
+- `name-slug`: Process name is downplayed and the content of consecutive not `a-z`, numbers, underlineds, hyphenation is replaced with `-`, end `-` removed and a maximum of 24 characters retained.
+- When a name cannot be used to form a valid English slug (e.g. a plain Chinese name) `workflow`.
+- Date from UTC date in two years, months and dates.
+- End with 8-bit Nano ID random string.
+- For example: `Requirement Review V2` can generate `wf_requirement-review-v2_260914_V1StGXR8`.
 
-`groupId` 的含义：
+`groupId` Meaning:
 
-- 不传：task/review 节点按需自动创建节点级小群。
-- 字符串：复用指定固定群。
-- `true`：自动创建实例级大群，所有 task/review 节点复用。
+- Unclaimed: task/review node automatically creates a nonde class group as needed.
+- String: Reuse the specified fixed group.
+- `true`: Automatically create a large group of instance class, all task/review node reuses.
 
-工作流定义不接受未声明字段。顶层、节点、`reportConfig`、`reminder` 和 `extraReplyFields` 中出现未知字段时，保存会失败。
+Workflow definition does not accept undeclared fields. Saving failed when unknown fields appear in top layers, node, `reportConfig`, `reminder` and `extraReplyFields`.
 
 ### 2.2 WorkflowStep
 
-所有节点共享字段：
+All node shared fields:
 
 ```ts
 type BaseStep = {
@@ -149,19 +151,19 @@ type BaseStep = {
 }
 ```
 
-各节点额外字段：
+Node extra fields:
 
-| `type` | 额外字段 |
+| `type` | Extra Fields |
 |---|---|
-| `start` | 无 |
-| `task` | `owner: string`；`reminder: { intervalMinutes?: number }`；可选 `replyMode: "manual" | "auto"`、`extraReplyFields` |
-| `review` | `owner: string`；`reminder: { intervalMinutes?: number }`；可选 `replyMode: "manual" | "auto"` |
+| `start` | None |
+| `task` | `owner: string`; `reminder: { intervalMinutes?: number }`; optional `replyMode: "manual" | "auto"`, `extraReplyFields` |
+| `review` | `owner: string`; `reminder: { intervalMinutes?: number }`; optional `replyMode: "manual" | "auto"` |
 | `validate` | `script: string` |
-| `condition` | `when: string`；`gotoOnYes: string[]`；`gotoOnNo: string[]`；可选 `injectInput: Record<string, string>` |
-| `join` | 可选 `reminder: { intervalMinutes?: number }` |
-| `end` | `status: "success" | "failed"`；可选 `reason: string` |
+| `condition` | `when: string`; `gotoOnYes: string[]`; `gotoOnNo: string[]`; optional `injectInput: Record<string, string>` |
+| `join` | Optional `reminder: { intervalMinutes?: number }` |
+| `end` | `status: "success" | "failed"` and optional `reason: string` |
 
-`task.extraReplyFields`：
+`task.extraReplyFields`:
 
 ```ts
 type ExtraReplyField = {
@@ -171,21 +173,21 @@ type ExtraReplyField = {
 }
 ```
 
-`replyMode` 默认是 `manual`，Agent 完成节点后先向用户确认再回复 WFE；设为 `auto` 时，Agent 形成最终结果后直接回复 WFE。该配置仅影响 Agent 的回复确认行为，不改变节点状态与回调校验规则。
+`replyMode` Default is `manual`, Agent confirms WFE to the user after node has been completed; when set at `auto`, Agent answers directly to WFE once it has developed its final result. This configuration only affects the response confirmation behaviour of Agent, without changing the node status and callback verification rules.
 
-主要图校验规则：
+Main chart validation rules:
 
-- 创建输入中的 `workflowId` 可选，缺省时自动生成；保存后的标准定义中必定包含该字段。
-- `name`、`description`、`createdBy`、`requirementFrom`、非空 `steps` 必填。
-- 有且仅有一个 `start`，且它不能有入边。
-- 至少一个 `end`；其中有且仅有一个 `status="success"` 的结束节点。
-- 所有 `dependsOn`、`onError`、条件分支目标必须引用存在的节点。
-- step `id` 不可重复；同一 `from/to` 不可同时声明多种边类型。
-- `task`、`review` 必须显式提供 `owner` 和 `reminder`；提醒间隔必须为正数，未提供间隔时默认 30 分钟。
-- `condition.when` 必须是合法 JavaScript 表达式；`gotoOnYes`、`gotoOnNo` 均为非空字符串数组且目标不能重复或交叉。
-- `join` 至少有 2 条入边。
+- Creates an optional `workflowId` in the input, which is automatically generated when defaulting; it must be included in the standard definition after saving.
+- `name`, `description`, `createdBy`, `requirementFrom` and non-empty `steps` shall be filled out.
+- There's and there's only one `start`, and it can't have sides.
+- At least one `end`; among them and only one end of `status="success"` node.
+- All `dependsOn`, `onError`, condition branch targets must refer to the existing node.
+- Step `id` cannot be repeated; the same `from/to` may not simultaneously declare multiple edge types.
+- `task`, `review` must provide `owner` and `reminder` in a visible form; the alarm interval must be positive, with 30 minutes defaulted when no interval is provided.
+- `condition.when` must be a valid JavaScript expression; `gotoOnYes`, `gotoOnNo` are non-empty string arrays and the target cannot be repeated or intersected.
+- `join` At least 2 adjoining.
 
-完整定义示例：
+Full examples of definitions:
 
 ```json
 {
@@ -238,9 +240,9 @@ type ExtraReplyField = {
 }
 ```
 
-### 2.3 持久化实体
+### 2.3 Persisted entities
 
-实例对象：
+object:
 
 ```ts
 type WorkflowInstance = {
@@ -253,7 +255,7 @@ type WorkflowInstance = {
 }
 ```
 
-节点状态对象：
+Node Status Object:
 
 ```ts
 type StepState = {
@@ -268,7 +270,7 @@ type StepState = {
 }
 ```
 
-边状态对象：
+Side Status Object:
 
 ```ts
 type EdgeState = {
@@ -283,15 +285,15 @@ type EdgeState = {
 }
 ```
 
-## 3. 基础与运维接口
+## 3. Basic and operational interfaces
 
-### 3.1 健康检查
+### 3.1 Health check
 
 `GET /ping`
 
-无需参数和鉴权。
+No arguments and argumentation required.
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -301,11 +303,11 @@ type EdgeState = {
 }
 ```
 
-### 3.2 查询运行日志
+### 3.2 Query Run Log
 
 `GET /logs`
 
-请求头二选一：
+Please choose the first two:
 
 ```http
 Authorization: Bearer <admin-token>
@@ -315,15 +317,15 @@ Authorization: Bearer <admin-token>
 x-api-token: <agent-token>
 ```
 
-查询参数：
+Query parameters:
 
-| 参数 | 类型 | 必填 | 默认值 | 说明 |
+| parameter | Type | Required | Default | Description |
 |---|---|---:|---|---|
-| `type` | string | 否 | `out` | 仅 `error` 会读取/筛选错误日志，其余值按 `out` 处理 |
-| `page` | integer | 否 | `1` | 最小值强制为 1 |
-| `pageSize` | integer | 否 | `100` | 限制为 1～500 |
+| `type` | string | No | `out` | `error` only read/ filter error logs, and the rest is processed by `out` |
+| `page` | integer | No | `1` | Force minimum value to 1 |
+| `pageSize` | integer | No | `100` | Limit to 1,500. |
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -335,15 +337,15 @@ x-api-token: <agent-token>
 }
 ```
 
-错误：缺少令牌返回 `401`；令牌无效或 agent token 对应身份不是 `agent` 时返回 `403`。
+Error: missing token returns `401`; invalid or agent token returns `403` when the identity of the token is not `agent`.
 
-## 4. 工作流定义接口
+## 4. Workflow definition interface
 
-### 4.1 保存工作流定义
+### 4.1 Save workflow definition
 
 `POST /save`
 
-请求体：
+Request body:
 
 ```json
 {
@@ -351,7 +353,7 @@ x-api-token: <agent-token>
 }
 ```
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -361,22 +363,22 @@ x-api-token: <agent-token>
 }
 ```
 
-行为说明：
+Description of behaviour:
 
-- `definition.workflowId` 可选；缺省时由 WFE 自动生成，并通过响应的 `workflowId` 返回。
-- 保存前执行字段和 DAG 完整校验。
-- 仅允许新增，不覆盖同名 `workflowId`；重复保存返回 `400`。
-- `previewUrl` 基于 `WFE_HOST` 生成。
+- Optional `definition.workflowId`; default is automatically generated by WFE and returned by responding `workflowId`.
+- Execute Fields and DAG Full Validation Before Save.
+- Only add, not overwrite, the same name `workflowId`; repeat save back `400`.
+- `previewUrl` Based on `WFE_HOST` generation.
 
-错误：请求字段或定义不合法、定义已存在返回 `400`。
+Error: The requested field or definition is not valid, the definition already exists for return `400`.
 
-### 4.2 查询工作流定义
+### 4.2 Query workflow definition
 
 `GET /definitions/:workflowId`
 
-Agent 请求必须携带 `x-api-token` 且必须是该定义的创建者；admin 可携带 `Authorization: Bearer <admin-token>` 查看任意定义。响应保留完整定义内容。
+Agent requests must carry `x-api-token` and must be the founder of this definition; admin can carry `Authorization: Bearer <admin-token>` to view any definition. Reply to the full definition of retention.
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -385,13 +387,13 @@ Agent 请求必须携带 `x-api-token` 且必须是该定义的创建者；admin
 }
 ```
 
-错误：缺少或无效 token 返回 `401`；非创建者返回 `403`；定义不存在返回 `404`；数据库中的定义 JSON 无法解析返回 `400`。
+Error: missing or invalid token returns `401`; non-creater returns `403`; definition does not exist for return `404`; the definition in database JSON cannot parse returns `400`.
 
-### 4.3 删除工作流定义
+### 4.3 Remove workflow definition
 
 `DELETE /definitions/:workflowId`
 
-请求体：
+Request body:
 
 ```json
 {
@@ -399,7 +401,7 @@ Agent 请求必须携带 `x-api-token` 且必须是该定义的创建者；admin
 }
 ```
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -408,20 +410,20 @@ Agent 请求必须携带 `x-api-token` 且必须是该定义的创建者；admin
 }
 ```
 
-限制：
+Limits:
 
-- `callerAgentId` 必须与定义的 `created_by` 完全一致；当前仅比较请求体字段，未校验调用者身份令牌。
-- 存在 `running` 实例时禁止删除。
+- `callerAgentId` It must be fully consistent with the definition of `created_by`; only requested fields are currently compared, and no caller identification badge is verified.
+- Deleting is prohibited when `running` access exists.
 
-错误：字段缺失或存在运行实例返回 `400`，创建者不匹配返回 `403`，定义不存在返回 `404`。
+Error: Fields are missing or exist to run entry returns `400`, creator does not match returns `403`, definition of no return `404`.
 
-## 5. 工作流执行接口
+## 5. Workflow Execute Interface
 
-### 5.1 启动工作流
+### 5.1 Start Workflow
 
 `POST /start`
 
-请求体：
+Request body:
 
 ```json
 {
@@ -430,12 +432,12 @@ Agent 请求必须携带 `x-api-token` 且必须是该定义的创建者；admin
 }
 ```
 
-| 字段 | 类型 | 必填 | 说明 |
+| field | Type | Required | Description |
 |---|---|---:|---|
-| `workflowId` | string | 是 | 已保存的工作流定义 ID |
-| `leaseIds` | string[] | 否 | 临时 Agent 租约 ID；服务会去空、去重并在节点派发前绑定 |
+| `workflowId` | string | Yes | Saved Workflow Definition ID |
+| `leaseIds` | string[] | No | Interim please ID; The service will be empty, heavy and bound before the Node dispatch. |
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -444,22 +446,22 @@ Agent 请求必须携带 `x-api-token` 且必须是该定义的创建者；admin
 }
 ```
 
-错误：`workflowId` 缺失或定义损坏返回 `400`，定义不存在返回 `404`。调度或租约绑定异常也由当前路由归一为 `400`。
+Error: `workflowId` Missing or defined damage returns `400`, definition does not exist for `404`.The scheduling or lease binding anomaly is also grouped by the current route to `400`.
 
-### 5.3 查询工作流进展
+### 5.3 Query Workflow Progress
 
 `GET /progress`
 
-Agent 请求必须携带 `x-api-token` 且必须是目标实例的创建者；admin 可携带 `Authorization: Bearer <admin-token>` 查看任意实例。
+Agent requests must carry `x-api-token` and must be the founder of the target instance; admin can carry `Authorization: Bearer <admin-token>` to see any instance.
 
-查询参数 `instanceId` 和 `workflowId` 至少提供一个；若同时提供，优先使用 `instanceId`。使用 `workflowId` 时查询该定义最新的 `running` 或 `paused` 实例。
+Query parameters `instanceId` and `workflowId` are provided at least one; if available, use `instanceId` first. Ask for the latest `running` or `paused` entry when using `workflowId`.
 
 ```text
 GET /api/workflow/progress?instanceId=inst-abc123
 GET /api/workflow/progress?workflowId=wf-demo-001
 ```
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -484,15 +486,15 @@ GET /api/workflow/progress?workflowId=wf-demo-001
 }
 ```
 
-说明：响应不包含 `start`、`condition`、`end` 节点；尚无状态记录的业务节点以 `pending` 和 `executeSeq: null` 返回。
+Note: Response does not contain `start`, `condition`, `end` node; business node returns with `pending` and `executeSeq: null` without a status record.
 
-错误：两个查询条件都缺失返回 `400`；实例不存在或指定工作流没有运行实例返回 `404`。
+Error: Both query conditions are missing to return `400`; instance does not exist or specify workflow does not run instance returns `404`.
 
-### 5.4 提交工作流汇报
+### 5.4 Submit Workflow Report
 
 `POST /report`
 
-请求体：
+Request body:
 
 ```json
 {
@@ -508,14 +510,14 @@ GET /api/workflow/progress?workflowId=wf-demo-001
 }
 ```
 
-| 字段 | 类型 | 必填 | 说明 |
+| field | Type | Required | Description |
 |---|---|---:|---|
-| `instanceId` | string | 是 | 实例 ID |
-| `submittedBy` | string | 是 | 汇报人 ID |
-| `summary` | string | 是 | 汇报内容 |
-| `stepFeedbacks` | `{stepId, content}[]` | 否 | 写入对应节点的指导意见 |
+| `instanceId` | string | Yes | instance ID |
+| `submittedBy` | string | Yes | Reporter ID |
+| `summary` | string | Yes | Reporting |
+| `stepFeedbacks` | `{stepId, content}[]` | No | Write guidance for node |
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -524,13 +526,13 @@ GET /api/workflow/progress?workflowId=wf-demo-001
 }
 ```
 
-错误：必填字段缺失返回 `400`；实例或定义不存在返回 `404`。
+Error: Required field is missing back `400`; Instance or definition does not exist `404`.
 
-### 5.5 终止工作流实例
+### 5.5 End Workflow
 
 `POST /terminate`
 
-请求体：
+Request body:
 
 ```json
 {
@@ -539,7 +541,7 @@ GET /api/workflow/progress?workflowId=wf-demo-001
 }
 ```
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -548,18 +550,18 @@ GET /api/workflow/progress?workflowId=wf-demo-001
 }
 ```
 
-`running` 或 `paused` 实例可终止。终止会将实例置为失败终态、停止汇报与节点提醒、通知执行中或已暂停节点、清理自动群，并尝试释放临时 Agent 租约。
+`running` or `paused` may terminate. Termination will render inversion final, stop reporting and node alarms, notify execution or suspension, clean autogroups and try to release temporary Agent base.
 
-### 5.6 暂停与恢复工作流实例
+### 5.6 Pause and Restore Workflowness
 
 ```http
 POST /instances/:instanceId/pause
 POST /instances/:instanceId/resume
 ```
 
-两个接口均要求创建者 Agent token 或 admin token。暂停会阻止新节点调度，将当前 `dispatched/running` 节点置为 `paused`，并通知节点 owner；恢复只重新派发当前图路径可执行的 paused 节点。
+Both interfaces require creator either Agent token or admin token. Pause will stop the new node schedule, set the current `dispatched/running` node to `paused` and notify node owner; restore only the paused node that can be re-assigned from the current chart path.
 
-暂停响应：
+Pause Response:
 
 ```json
 {
@@ -569,15 +571,15 @@ POST /instances/:instanceId/resume
 }
 ```
 
-恢复响应状态为 `running`，节点字段为 `resumedStepIds`。暂停和恢复接口完成状态切换及调度触发后返回；通知失败记录日志，恢复通知失败沿用现有节点和实例失败处理。
+Resume response status `running`, and field node `resumedStepIds`.Pause and restore interface completion switch and dispatch trigger to return; Notify failed log, restore failed following existing node and failure.
 
-错误：字段缺失或实例非运行态返回 `400`；实例不存在返回 `404`。
+Error: Fields are missing or return `400` inert; entry does not return `404`.
 
-### 5.6 回退工作流实例
+### 5.6 Revert an instance
 
 `POST /revert`
 
-请求体：
+Request body:
 
 ```json
 {
@@ -588,7 +590,7 @@ POST /instances/:instanceId/resume
 }
 ```
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -600,26 +602,26 @@ POST /instances/:instanceId/resume
 }
 ```
 
-目标节点必须是该实例已到达过且允许回退的节点，具体执行轮次由调度器管理。
+Target node must be the node that has arrived and is allowed to retreat, with the execution rotation being managed by a dispatcher.
 
-错误：必填字段缺失、状态或目标节点不允许回退返回 `400`；实例或节点不存在时通常返回 `404`。
+Error: Node is not allowed to return back `400` if the field is missing, status or target; instant or node does not exist usually returns `404`.
 
-## 6. 实例查询接口
+## 6. Instance Query Interface
 
-### 6.1 查询实例列表
+### 6.1 Query list
 
 `GET /instances`
 
-| 查询参数 | 类型 | 必填 | 默认值 | 说明 |
+| Query parameters | Type | Required | Default | Description |
 |---|---|---:|---|---|
-| `status` | string | 否 | - | 逗号分隔；有效值为 `running,paused,completed,failed`，无效项被忽略 |
-| `workflowId` | string | 否 | - | 模糊匹配 |
-| `page` | integer | 否 | `1` | 页码 |
-| `pageSize` | integer | 否 | `20` | 每页条数 |
+| `status` | string | No | - | commas separated;valid value `running,paused,completed,failed`, invalid entries ignored |
+| `workflowId` | string | No | - | Fuzzy Match |
+| `page` | integer | No | `1` | Page Number |
+| `pageSize` | integer | No | `20` | Number of articles per page |
 
-Agent 仅能查询自己创建的实例，且不能通过查询参数指定其他创建者；admin 返回所有创建者的实例。
+Agent Only search for self-created instance and not specify other creators by query parameters; admin Return to all creators.
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -640,15 +642,15 @@ Agent 仅能查询自己创建的实例，且不能通过查询参数指定其�
 }
 ```
 
-缺少或无效 Agent token 返回 `401`，无效 admin token 返回 `403`。
+Missing or invalid Agent token returns `401`, invalid admin token returns `403`.
 
-### 6.2 查询实例详情
+### 6.2 Find instance details
 
 `GET /instances/:instanceId`
 
-Agent 请求必须携带 `x-api-token` 且必须是该实例的创建者；admin 可携带 `Authorization: Bearer <admin-token>` 查看任意实例。
+Agent requests must carry `x-api-token` and must be the founder of this instance; admin can carry `Authorization: Bearer <admin-token>` to see any instance.
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -688,17 +690,17 @@ Agent 请求必须携带 `x-api-token` 且必须是该实例的创建者；admin
 }
 ```
 
-`stepStates` 仅返回各节点最新执行轮次；`output`、`inject_input` 已从数据库 JSON 字符串解析为对象。
+`stepStates` Only return to the latest node rounds; `output`, `inject_input` Resolved from database JSON string to object.
 
-错误：实例或定义不存在返回 `404`；数据解析异常返回 `400`。
+Error: return `404` does not exist or definition; data resolution abnormally returns `400`.
 
-### 6.3 查询节点执行历史
+### 6.3 Query node execution history
 
 `GET /instances/:instanceId/steps/:stepId/history`
 
-Agent 请求必须携带 `x-api-token` 且必须是该实例的创建者；admin 可携带 `Authorization: Bearer <admin-token>` 查看任意实例。
+Agent requests must carry `x-api-token` and must be the founder of this instance; admin can carry `Authorization: Bearer <admin-token>` to see any instance.
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -719,15 +721,15 @@ Agent 请求必须携带 `x-api-token` 且必须是该实例的创建者；admin
 }
 ```
 
-实例不存在返回 `404`。节点不存在或没有执行记录时，当前实现返回 `200` 和空 `history`。
+Instance does not exist to return `404`.Node does not exist or does not execute records, currently returns `200` and empty `history`.
 
-### 6.4 查询节点 Teamchat 上下文
+### 6.4 Query Node Teamchat context
 
 `GET /instances/:instanceId/steps/:stepId/teamchat-context`
 
-仅适用于 `task`、`review` 节点。
+Only for `task`, `review` node.
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -747,19 +749,19 @@ Agent 请求必须携带 `x-api-token` 且必须是该实例的创建者；admin
 }
 ```
 
-`memberIds` 已去重，组成规则为节点 owner、工作流创建者、WFE 自身及需求来源人。
+`memberIds` has been heavy, and the rules of composition are node owner, workflow creators, WFP itself and demand source.
 
-错误：定义损坏返回 `400`；实例或定义不存在、节点不存在或类型不适用返回 `404`。
+Error: Defines damage returns `400`; does not exist or node does not apply to return `404`.
 
-## 7. 真人任务表单接口
+## 7. Human task forms
 
-以下接口只允许 owner 类型为 `person` 的 `task` 节点使用。`token` 默认有效 14 天，并绑定 `task` 类型、`instanceId`、`stepId` 和 owner。
+The following interface allows only `task` node of the own type `person`.`token` Default valid 14 days, bound `task` Type, `instanceId`, `stepId` And owner.
 
-### 7.1 获取任务表单数据
+### 7.1 Fetch Task Form Data
 
 `GET /tasks/:instanceId/:stepId?token=<form-token>`
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -780,15 +782,15 @@ Agent 请求必须携带 `x-api-token` 且必须是该实例的创建者；admin
 }
 ```
 
-已完成节点仍可查询，此时 `submitted=true` 且 `output` 返回已提交结果。
+Completed node is still available, at which point `submitted=true` and `output` returns the submitted result.
 
-错误：token 缺失、无效、过期、不匹配或 owner 非真人返回 `403`；实例、定义或节点不存在返回 `404`；节点类型错误或尚未开始返回 `400`。
+Error: Token is missing, invalid, expired, mismatched or owning non-real person returns `403`; entry, definition or node does not exist to return `404`; node type error or has not started returning `400`.
 
-### 7.2 提交任务反馈
+### 7.2 Submit task feedback
 
 `POST /tasks/:instanceId/:stepId/submit?token=<form-token>`
 
-请求体：
+Request body:
 
 ```json
 {
@@ -798,13 +800,13 @@ Agent 请求必须携带 `x-api-token` 且必须是该实例的创建者；admin
 }
 ```
 
-| 字段 | 类型 | 必填 | 说明 |
+| field | Type | Required | Description |
 |---|---|---:|---|
-| `status` | string | 是 | 只允许 `进行中` 或 `成功`；`失败` 被引擎拒绝，返回 `400` |
-| `detail` | string | 是 | 最长 1000 字符 |
-| 其他字段 | unknown | 按节点配置 | 仅接收 `extraReplyFields` 中声明的字段；声明为 `required` 时终态回复必须提供，`进行中` 可省略。审批回跳轮次的 `revisionResponse` 是 WFE 内建字段，仅在 `status=成功` 时必填 |
+| `status` | string | Yes | Only `进行中` or `成功` allowed; `失败` rejected by engine, returning `400` |
+| `detail` | string | Yes | Maximum 1000 Characters |
+| Other Fields | unknown | Press Node Configuration | Only fields declared in `extraReplyFields` are received; a final response must be provided when the declaration is `required`, and `进行中` may be omitted. The `revisionResponse` to approve the jumpback is a WFE built-in field that will only be filled at `status=成功` |
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -816,22 +818,22 @@ Agent 请求必须携带 `x-api-token` 且必须是该实例的创建者；admin
 }
 ```
 
-- `status="进行中"` 时节点保持 `running`，响应消息为“阶段进展已提交”，不会唤醒后续调度。
-- `status="成功"` 时节点记为 `completed` 并继续流程。
-- `status="失败"` 返回 `400`，不保存该次输出、不改变节点原等待状态、不唤醒调度器；错误提示包含改报进行中、向需求发起人求助及知会流程创建者的要求。历史输出中的失败值仍可查询，不修改既有结果。
-- `detail` 中的相对文件链接会按该节点的进度目录解析。
+- Node maintains `running` at `status="进行中"` hours, responding to the message "Step progress has been submitted" and does not awaken subsequent movements.
+- `status="成功"` hours Node is recorded as `completed` and continues the process.
+- `status="失败"` Returns `400`, does not save the output, does not change Node's original waiting status and does not awaken the scheduler; error tips include requests for re-reporting in progress, seeking help from demand sponsors and informing process creators. Failed values in historical output are still searchable without modifying the existing result.
+- The relative file link in `detail` is analysed by the node's progress directory.
 
-错误规则同查询接口；字段无效、节点不在 `dispatched/running` 状态或重复提交返回 `400`。
+Error rule interface with query; field invalid, node not in `dispatched/running` state or duplicate file returns `400`.
 
-## 8. 真人审批表单接口
+## 8. Human review forms
 
-以下接口只允许 owner 类型为 `person` 的 `review` 节点使用，token 绑定规则同任务表单。
+The following interface allows only the owner type to be `person` It's... `review` Node use, token binding rules and task forms.
 
-### 8.1 获取审批表单数据
+### 8.1 Access to approval form data
 
 `GET /reviews/:instanceId/:stepId?token=<form-token>`
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -849,13 +851,13 @@ Agent 请求必须携带 `x-api-token` 且必须是该实例的创建者；admin
 }
 ```
 
-已完成节点仍可查询并回显结果。错误状态与任务表单查询接口一致。
+Completed node still available and replay results. The error status corresponds to the task sheet query interface.
 
-### 8.2 提交审批结果
+### 8.2 Submission of approval results
 
 `POST /reviews/:instanceId/:stepId/submit?token=<form-token>`
 
-请求体：
+Request body:
 
 ```json
 {
@@ -864,12 +866,12 @@ Agent 请求必须携带 `x-api-token` 且必须是该实例的创建者；admin
 }
 ```
 
-| 字段 | 类型 | 必填 | 说明 |
+| field | Type | Required | Description |
 |---|---|---:|---|
-| `asExpected` | string | 是 | 仅允许 `是` 或 `否` |
-| `detail` | string | 是 | 最长 1000 字符 |
+| `asExpected` | string | Yes | Only `是` or `否` allowed |
+| `detail` | string | Yes | Maximum 1000 Characters |
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -881,17 +883,17 @@ Agent 请求必须携带 `x-api-token` 且必须是该实例的创建者；admin
 }
 ```
 
-提交成功后节点记为 `completed` 并唤醒调度器。字段无效、节点不在 `dispatched/running` 状态或重复提交返回 `400`。
+Node is recorded as `completed` and awakening scheduler after submitting successfully. Fields are invalid, node is not in `dispatched/running` state or submitted again to return `400`.
 
-## 9. 工作流模板接口
+## 9. Workflow templates
 
-### 9.1 保存或更新模板
+### 9.1 Save or update template
 
 `POST /templates`
 
-请求头必须携带 `x-api-token`。模板归属信息始终取当前认证 Agent 并写入数据库 `created_by`；模板 JSON 不会自动注入或覆盖 `createdBy`，其中的同名字段也不作为权限依据。
+The header of the request must carry `x-api-token`.template attribution information always takes the current authentication Agent and writes it in database `created_by`; tempplane JSON does not automatically inject or overwrite `createdBy`, neither does the same name section of which is used as a basis for permission.
 
-请求体：
+Request body:
 
 ```json
 {
@@ -905,9 +907,9 @@ Agent 请求必须携带 `x-api-token` 且必须是该实例的创建者；admin
 }
 ```
 
-`template` 是 `WorkflowDefinitionJSON` 的全量可选版本，不在此接口执行完整工作流/DAG 校验。相同 `templateId` 仅允许原创建者更新，并保留原 `created_at` 和 `created_by`；其他 Agent 返回 `403`。
+`template` is a full optional version of `WorkflowDefinitionJSON` and does not perform the complete workflow/DAG verification on this interface. The same `templateId` allows only the original creator to update and keep the old `created_at` and `created_by`; other Agent returns `403`.
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -916,18 +918,18 @@ Agent 请求必须携带 `x-api-token` 且必须是该实例的创建者；admin
 }
 ```
 
-字段缺失或格式错误返回 `400`。
+Fields are missing or format error returns `400`.
 
-### 9.2 查询模板列表
+### 9.2 Query the template list
 
 `GET /templates`
 
-| 查询参数 | 类型 | 必填 | 默认值 | 说明 |
+| Query parameters | Type | Required | Default | Description |
 |---|---|---:|---|---|
-| `page` | integer | 否 | `1` | 页码 |
-| `pageSize` | integer | 否 | `20` | 每页条数 |
+| `page` | integer | No | `1` | Page Number |
+| `pageSize` | integer | No | `20` | Number of articles per page |
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -948,15 +950,15 @@ Agent 请求必须携带 `x-api-token` 且必须是该实例的创建者；admin
 }
 ```
 
-注意：Agent 可查看自己创建的模板和 `created_by = "system"` 的公共模板；admin 可查看全部模板。列表中的 `template` 是 JSON 字符串，而不是已解析对象。
+Note: Agent can view public template and `created_by = "system"` of its own creation; admin can see all template.in the list `template` is a JSON string, not an object parsed.
 
-### 9.3 查询模板详情
+### 9.3 Query template details
 
 `GET /templates/:templateId`
 
-Agent 请求必须携带 `x-api-token`，可查看自己创建的模板和 `system` 公共模板；admin 可携带 `Authorization: Bearer <admin-token>` 查看任意模板。
+Agent requests must carry `x-api-token` to see the template and `system` public template; admin can carry `Authorization: Bearer <admin-token>` to view any template.
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -973,13 +975,13 @@ Agent 请求必须携带 `x-api-token`，可查看自己创建的模板和 `syst
 }
 ```
 
-错误：缺少或无效 token 返回 `401`；非创建者返回 `403`；模板不存在返回 `404`；模板 JSON 损坏返回 `400`。
+Error: missing or invalid token returns `401`; non-creaters returns `403`; template does not exist for `404`; template JSON damage returns `400`.
 
-### 9.4 删除模板
+### 9.4 Delete template
 
 `DELETE /templates/:templateId`
 
-仅 Sabio 管理员可调用，请求头必须携带 `Authorization: Bearer <admin-token>`。删除成功返回：
+Only Sabio administrator can call, and the request header must carry `Authorization: Bearer <admin-token>`.Delete Successful Return:
 
 ```json
 {
@@ -988,13 +990,13 @@ Agent 请求必须携带 `x-api-token`，可查看自己创建的模板和 `syst
 }
 ```
 
-模板不存在返回 `404`；缺少管理员令牌返回 `401`；令牌无效或不是管理员返回 `403`。
+template does not return `404`; the administrator token is missing returns `401`; the token is invalid or does not return `403`.
 
-### 9.5 从模板生成并保存定义
+### 9.5 Generate and save definitions from template
 
 `POST /templates/:templateId/save`
 
-请求体：
+Request body:
 
 ```json
 {
@@ -1008,21 +1010,21 @@ Agent 请求必须携带 `x-api-token`，可查看自己创建的模板和 `syst
 }
 ```
 
-合并规则：
+Merger Rules:
 
-- 顶层字段以 `overrides` 为准，未提供时使用模板值。
-- 模板必须由当前认证 Agent 或 `system` 创建，合并后的 `createdBy` 始终覆盖为当前认证 Agent。
-- `steps` 以 `id` 合并；同 ID 节点浅合并，模板外的新节点追加到末尾。
-- `workflowId` 可省略；模板和 `overrides` 都未提供时，WFE 根据合并后的流程名称自动生成。
-- 合并结果执行与 `/save` 相同的完整校验，且不允许覆盖已有 `workflowId`。
+- The top level field is `overrides`, and the template value is used when not provided.
+- template must be created with the current authentication Agent or `system`, and the merged `createdBy` always overwrites the current authentication Agent.
+- `steps` Merged with `id`; added to the end with new node outside of ID node.
+- `workflowId` may be omitted; WFE is automatically generated by a consolidated process name when neither template nor `overrides` are available.
+- The merger results perform the same complete verification as `/save` and are not allowed to overwrite `workflowId`.
 
-响应与 `/save` 相同。非模板创建者返回 `403`，模板不存在返回 `404`，字段缺失、合并或校验失败返回 `400`。
+The response is the same as `/save`.The non-template creator returns `403`, the template does not exist to return `404`, and fields are missing, merge or validate failed to return `400`.
 
-### 9.6 从模板生成定义并启动
+### 9.6 Generate definition from template and start
 
 `POST /templates/:templateId/start`
 
-请求体：
+Request body:
 
 ```json
 {
@@ -1037,15 +1039,15 @@ Agent 请求必须携带 `x-api-token`，可查看自己创建的模板和 `syst
 }
 ```
 
-合并规则同上一接口。服务先尝试保存定义，再启动：若定义已存在，会沿用已有定义继续启动，而不会用本次合并内容覆盖它。
+Consolidation of rules as in the previous interface. Service tries to save the definition before starting: if a definition already exists, continue with the existing definition and do not overwhelm it with this consolidation.
 
-`workflowId` 可省略；缺省时会在保存定义前自动生成，并使用该 ID 启动工作流。
+`workflowId` may be omitted; defaults are automatically generated before the saving definition and use this ID to start workflow.
 
-响应与 `/start` 相同。非模板创建者返回 `403`，模板不存在返回 `404`，字段、合并、校验或启动失败返回 `400`。
+The response is the same as `/start`.The non-template creator returns `403`, the template does not exist for `404`, and fields, merge, verify or startup failed to return `400`.
 
-## 10. 定时提醒管理接口
+## 10. Scheduled reminders
 
-> HTTP 当前只提供查询、取消和立即触发；创建提醒由 MCP 工具提供。
+> HTTP Only query, cancellation and immediate trigger are currently available; Create reminder from MCP tool.
 
 ### 10.1 ScheduledReminder
 
@@ -1070,21 +1072,21 @@ type ScheduledReminder = {
 }
 ```
 
-`context` 在 HTTP 响应中是数据库保存的 JSON 字符串或 `null`，不会自动解析。
+`context` A JSON string or `null` that is saved in a database in the HTTP response does not automatically resolve.
 
-### 10.2 查询提醒列表
+### 10.2 Query Alarm List
 
 `GET /reminders`
 
-| 查询参数 | 类型 | 必填 | 默认值 | 说明 |
+| Query parameters | Type | Required | Default | Description |
 |---|---|---:|---|---|
-| `status` | string | 否 | - | `active`、`fired`、`cancelled`；其他值被忽略 |
-| `creatorId` | string | 否 | - | 创建者精确匹配 |
-| `keyword` | string | 否 | - | 对标题和内容模糊匹配 |
-| `page` | integer | 否 | `1` | 页码 |
-| `pageSize` | integer | 否 | `20` | 每页条数 |
+| `status` | string | No | - | `active`, `fired`, `cancelled`; other values ignored |
+| `creatorId` | string | No | - | Creator-Accurate Match |
+| `keyword` | string | No | - | Fuzzy matching of title and content |
+| `page` | integer | No | `1` | Page Number |
+| `pageSize` | integer | No | `20` | Number of articles per page |
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -1114,17 +1116,17 @@ type ScheduledReminder = {
 }
 ```
 
-### 10.3 查询提醒详情
+### 10.3 Query alarm details
 
 `GET /reminders/:id`
 
-响应 `200`：单个 `ScheduledReminder` 对象。提醒不存在返回 `404`。
+Response `200`: Single `ScheduledReminder` object. The alarm does not return `404`.
 
-### 10.4 取消提醒
+### 10.4 Cancel Reminder
 
 `POST /reminders/:id/cancel`
 
-请求体：
+Request body:
 
 ```json
 {
@@ -1133,18 +1135,18 @@ type ScheduledReminder = {
 }
 ```
 
-| 字段 | 类型 | 必填 | 说明 |
+| field | Type | Required | Description |
 |---|---|---:|---|
-| `viewerKind` | string | 是 | `admin` 或 `person` |
-| `viewerId` | string | 是 | 管理后台当前查看者 ID |
+| `viewerKind` | string | Yes | `admin` or `person` |
+| `viewerId` | string | Yes | Admin Console Current Viewer ID |
 
-权限规则：
+Rules of competence:
 
-- `viewerKind="admin"`：通过 Sabio 管理端身份校验后可取消任意提醒。
-- `viewerKind="person"`：通过身份校验后，仅当 `viewerId === report_to` 时可取消。
-- 当前 HTTP 入口不允许创建者 Agent 仅凭 `creator_id` 取消；Agent 应使用 MCP 工具。
+- `viewerKind="admin"` : A random reminder may be cancelled after the Sabio management end identification check.
+- `viewerKind="person"`: After an identity check, it can be cancelled only when `viewerId === report_to` is passed.
+- The current HTTP entrance does not allow the creator Agent to cancel only by `creator_id`; Agent should use the MCP tool.
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -1154,15 +1156,15 @@ type ScheduledReminder = {
 }
 ```
 
-身份字段不合法、身份验证失败或 person 不是汇报对象返回 `403`；提醒不存在时，person 流程返回 `404`，admin 流程由提醒服务返回 `400`；提醒非 `active` 返回 `400`。
+Invalid identity field, failed authentication or person not reporting object returns `403`; When the alarm does not exist, person process returns `404`, Admin process returned from the alarm service `400`; Synchronising folder `active` return `400`.
 
-### 10.5 立即触发一次提醒
+### 10.5 Trigger an immediate reminder
 
 `POST /reminders/:id/run-once`
 
-请求体和权限规则与取消接口相同。
+The requester and permission rules are the same as canceling the interface.
 
-响应 `200`：
+Response `200`:
 
 ```json
 {
@@ -1172,39 +1174,39 @@ type ScheduledReminder = {
 }
 ```
 
-- 一次性提醒触发后状态通常变为 `fired`。
-- 周期提醒增加 `fired_count`；达到 `max_fires` 后变为 `fired`，否则保持 `active`。
+- After a single reminder trigger, the state usually becomes `fired`.
+- Periodical alarms increased by `fired_count`; after reaching `max_fires` become `fired`, otherwise they remain at `active`.
 
-错误状态与取消接口一致。
+The error status is consistent with the cancellation interface.
 
-## 11. MCP Streamable HTTP 入口
+## 11. MCP Streamable HTTP portal
 
-`/mcp` 是 MCP 协议端点，不是普通 REST 资源。服务使用 stateful Streamable HTTP transport，每个会话创建独立的 MCP Server。
+`/mcp` is the MCP protocol endpoint, not an ordinary RET resource. Service with stateful Streamable HTTP transport, each session creates a separate MCP Server.
 
-请求头：
+Request Header:
 
 ```http
 Content-Type: application/json
 x-api-token: <caller-api-token>
-mcp-session-id: <session-id>  # 初始化后的后续请求携带
+mcp-session-id: <session-id>  # Follow-up request after initialization carried
 ```
 
-鉴权行为：
+Authorization Behaviour:
 
-- 缺少 `x-api-token`：返回 `401` 和 `{"error":"Unauthorized: x-api-token required"}`。
-- token 无效：返回 `401` 和 `{"error":"Unauthorized: invalid api token"}`。
-- token 首次请求通过 Sabio `/api/auth/me` 校验，身份 按 token 缓存 5 分钟；缓存不绑定到 MCP session。
-- 已验证调用者的用户 ID  会注入请求上下文。
+- `x-api-token` missing: returns `401` and `{"error":"Unauthorized: x-api-token required"}`.
+- Token invalid: returns `401` and `{"error":"Unauthorized: invalid api token"}`.
+- Token first requests to be verified through Sabio `/api/auth/me`, with identity pressed for token cache of 5 minutes; the cache is not tied to MCP session.
+- User ID of the proven caller injects the request context.
 
-MCP 请求方法、初始化、会话 ID 和响应格式遵循 MCP Streamable HTTP 协议，由 `@modelcontextprotocol/sdk` 处理。业务工具清单及参数请参见 `docs/integration-guide.md`；本节仅说明 HTTP 传输入口。
+MCP request methodology, initialization, session ID and response formats follow the MCP Streamable HTTP protocol and are handled by `@modelcontextprotocol/sdk`.See `docs/integration-guide.md` for a list of operational tools and parameters; this section only describes the HTTP transfer portal.
 
-## 12. 已知实现注意事项
+## 12. Implementation notes
 
-- REST 接口未配置 OpenAPI/JSON Schema，因此 Fastify 不会统一完成请求校验；各路由自行校验，严格程度不完全一致。
-- `/instances`、`/templates`、`/reminders` 的 `page`、`pageSize` 仅使用 `parseInt`，当前未统一限制正数和最大页大小；调用方应传正整数。
-- 普通 Agent 的工作流定义和实例查询仅允许创建者访问，模板查询额外开放 `system` 公共模板；admin token 保持全量查询权限。`teamchat-context` 是 Teamchat 服务内部编排接口，因当前内部调用不携带 Agent token，仍保持无认证。
-- `/instances?status=` 和 `/reminders?status=` 中的非法状态值会被忽略，而不是返回 `400`。
-- `/start` 用于启动已保存定义，因此仍要求调用方提供 `workflowId`；自动生成仅发生在创建定义的 `/save` 及模板保存/启动流程中。
-- `DELETE /definitions/:workflowId` 使用带 JSON body 的 DELETE 请求；部分代理默认不转发 DELETE body，需要显式确认网关配置。
-- 模板列表返回原始 JSON 字符串，模板详情返回解析后的对象，调用方需要分别处理。
-- 除日志和表单接口外，多数错误会被路由包装为 `400`；不要依赖错误文本判断稳定的机器错误码。
+- The RST interface is not configured OpenAPI/JSON Schema, so Fastify will not complete the request uniformly; all routes are self-checked and the degree of rigour does not coincide.
+- `/instances`, `/templates`, `/reminders` It's... `page`, `pageSize` Use only `parseInt`, No current flat limit positive and maximum page size; Caller should call the integer correct.
+- The normal Agent workflow definition and instance query allows access to creators only, template queries open extra `system` public template; admin token maintains full search permission.`teamchat-context` is the internal layout interface for Teamchat services, which remains uncertified because of current calls from within.
+- The values of the illegal state in `/instances?status=` and `/reminders?status=` are ignored, rather than returning `400`.
+- `/start` is used to start a saved definition, and therefore the caller is still required to provide `workflowId`; automatic generation occurs only in the creation of the defined `/save` and template saving/starting process.
+- `DELETE /definitions/:workflowId` Use a DELETE request with JSON body; some proxy defaults not forwarding Delette body, requiring explicit confirmation of gateway configuration.
+- The template list returns the original JSON string, and the details of the template return the desolate object, which calls need to be handled separately.
+- Most errors except for log and form interfaces are packed by route to `400`; do not rely on wrong text to determine the stable machine error code.
