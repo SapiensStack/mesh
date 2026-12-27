@@ -1,0 +1,9 @@
+node_modules/
+/.env.dev
+/.env.prod
+dist/
+*.db
+*.db-shm
+*.db-wal
+packages/web/dist
+./data/

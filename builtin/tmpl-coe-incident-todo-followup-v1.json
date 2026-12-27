@@ -1,0 +1,142 @@
+{
+  "name": "COE 故障复盘 TODO 跟进流程",
+  "description": "适用于 COE 故障复盘系统产出的 TODO 项后续闭环跟进。流程围绕单个故障复盘 TODO，依次完成故障分析修复、修复 Review、回归验证和提交部署；Review 不通过返回故障分析修复，回归验证不通过返回故障分析修复，直至验证通过后提交部署并结束。",
+  "groupId": true,
+  "steps": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "description": "以 COE 故障复盘系统产出的单个 TODO 项作为输入，启动故障处理跟进流程。"
+    },
+    {
+      "id": "task-incident-analysis-fix",
+      "type": "task",
+      "name": "故障分析修复",
+      "description": "基于 COE 故障复盘 TODO 的背景、现象、影响范围和复盘结论，完成根因分析、修复方案确认、代码或配置修复、自测，并记录修复材料。若上游 Review 或回归验证打回，需结合注入的修改意见或失败详情继续修复。",
+      "owner": "",
+      "dependsOn": [
+        "start"
+      ],
+      "reminder": {},
+      "extraReplyFields": [
+        {
+          "name": "rootCause",
+          "description": "本次故障或 TODO 对应问题的根因分析结论。",
+          "required": true
+        },
+        {
+          "name": "fixSummary",
+          "description": "修复方案、修改范围和自测结果摘要。",
+          "required": true
+        },
+        {
+          "name": "fixReference",
+          "description": "修复相关引用，例如 MR 链接、提交记录、配置变更单、文档链接或 COE TODO 记录位置。",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "review-fix",
+      "type": "review",
+      "name": "Review 修复",
+      "description": "审核故障分析结论、修复方案、代码或配置变更、自测结果和影响范围。通过后进入回归验证；不通过时给出明确修改意见并返回故障分析修复。",
+      "owner": "",
+      "dependsOn": [
+        "task-incident-analysis-fix"
+      ],
+      "reminder": {}
+    },
+    {
+      "id": "cond-fix-review",
+      "type": "condition",
+      "name": "修复 Review 是否通过",
+      "description": "根据 Review 修复节点的审批结果判断是否进入回归验证；不通过则将 Review 意见注入故障分析修复节点重新处理。",
+      "dependsOn": [
+        "review-fix"
+      ],
+      "when": "review-fix.output.asExpected == '是'",
+      "gotoOnYes": [
+        "task-regression-verification"
+      ],
+      "gotoOnNo": [
+        "task-incident-analysis-fix"
+      ],
+      "injectInput": {
+        "revisionNote": "review-fix.output.detail"
+      }
+    },
+    {
+      "id": "task-regression-verification",
+      "type": "task",
+      "name": "回归验证",
+      "description": "在目标验证环境中对修复结果进行回归验证，覆盖故障复现场景、关联影响范围和必要的核心链路。验证通过后进入提交部署；验证不通过时记录失败详情并返回故障分析修复。",
+      "owner": "",
+      "dependsOn": [
+        "cond-fix-review"
+      ],
+      "reminder": {},
+      "extraReplyFields": [
+        {
+          "name": "passed",
+          "description": "回归验证是否通过，必须填写字符串“是”或“否”。",
+          "required": true
+        },
+        {
+          "name": "verificationReference",
+          "description": "回归验证报告、日志、截图、监控链接或 COE TODO 中的记录位置。",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "cond-regression",
+      "type": "condition",
+      "name": "回归验证是否通过",
+      "description": "根据回归验证输出判断是否可提交部署；不通过则将失败详情和验证材料注入故障分析修复节点重新处理。",
+      "dependsOn": [
+        "task-regression-verification"
+      ],
+      "when": "task-regression-verification.output.passed == '是'",
+      "gotoOnYes": [
+        "task-submit-deployment"
+      ],
+      "gotoOnNo": [
+        "task-incident-analysis-fix"
+      ],
+      "injectInput": {
+        "regressionFailure": "task-regression-verification.output.detail",
+        "verificationReference": "task-regression-verification.output.verificationReference"
+      }
+    },
+    {
+      "id": "task-submit-deployment",
+      "type": "task",
+      "name": "提交部署",
+      "description": "将已通过回归验证的修复提交部署流程，补全部署材料、变更说明、回滚方案和验证结论；完成后在 COE TODO 中记录部署结果并推动 TODO 闭环。",
+      "owner": "",
+      "dependsOn": [
+        "cond-regression"
+      ],
+      "reminder": {},
+      "extraReplyFields": [
+        {
+          "name": "deploymentReference",
+          "description": "部署单、发布记录、流水线链接或 COE TODO 中的部署结果记录位置。",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "end-success",
+      "type": "end",
+      "name": "完成",
+      "description": "故障复盘 TODO 已完成修复、Review、回归验证和提交部署，流程结束。",
+      "status": "success",
+      "dependsOn": [
+        "task-submit-deployment"
+      ]
+    }
+  ]
+}

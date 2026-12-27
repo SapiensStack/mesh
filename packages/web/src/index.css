@@ -1,0 +1,299 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.wfe-web {
+  height: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wfe-viewport {
+  height: 100dvh;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.wfe-page,
+.wfe-page .card,
+.wfe-page .card-body,
+.wfe-page > main,
+.wfe-page > div {
+  min-width: 0;
+}
+
+.wfe-table-scroll {
+  max-width: 100%;
+}
+
+@media (max-width: 767px) {
+  .wfe-web .navbar {
+    height: auto;
+    min-height: 48px;
+    flex-wrap: wrap;
+    padding: 8px 12px;
+  }
+
+  .wfe-web .navbar > div:first-child {
+    flex: 1 0 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .wfe-web .navbar > div:last-child {
+    flex-wrap: wrap;
+    max-width: 100%;
+    gap: 8px;
+  }
+
+  .wfe-web .navbar .badge {
+    display: inline-block;
+    max-width: 100%;
+    height: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .wfe-web .navbar .alert {
+    height: auto;
+    margin-left: 0;
+    white-space: normal;
+  }
+
+  .wfe-web button,
+  .wfe-web .btn,
+  .wfe-web label:has(input[type='checkbox']),
+  .wfe-web label:has(input[type='radio']) {
+    min-height: 44px;
+  }
+
+  .wfe-web button,
+  .wfe-web .btn {
+    min-width: 44px;
+  }
+
+  .wfe-web .btn-square {
+    min-width: 44px;
+  }
+
+  .wfe-web input:not([type='checkbox']):not([type='radio']),
+  .wfe-web select,
+  .wfe-web textarea:not(.inputarea):not([aria-hidden='true']) {
+    min-height: 44px;
+    max-width: 100%;
+    font-size: 16px;
+  }
+
+  .wfe-filters {
+    gap: 12px;
+  }
+
+  .wfe-filters > label,
+  .wfe-filters > fieldset,
+  .wfe-filters > div {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .wfe-filters input:not([type='checkbox']),
+  .wfe-filters select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .wfe-table-scroll {
+    max-height: none !important;
+  }
+
+  .wfe-web .modal-box {
+    width: calc(100% - 24px);
+    max-height: calc(100dvh - 24px);
+    padding: 16px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .wfe-web .modal-action {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .wfe-web .modal-box pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .wfe-detail-row {
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px;
+  }
+
+  .wfe-preview-layout {
+    display: flex;
+    min-width: 0;
+  }
+
+  .wfe-preview-right {
+    display: contents;
+  }
+
+  .wfe-preview-layout [data-mobile-panel],
+  .wfe-divider {
+    display: none;
+  }
+
+  .wfe-preview-layout[data-mobile-active='graph'] [data-mobile-panel='graph'],
+  .wfe-preview-layout[data-mobile-active='details'] [data-mobile-panel='details'],
+  .wfe-preview-layout[data-mobile-active='json'] [data-mobile-panel='json'] {
+    display: flex;
+    flex: 1 1 0%;
+    flex-direction: column;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0;
+    min-height: 0;
+    border-right: 0;
+  }
+}
+
+.human-submit {
+  overflow-wrap: anywhere;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.human-submit-id {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+@media (min-width: 640px) {
+  .human-submit-id {
+    flex-basis: auto;
+  }
+}
+
+@media (max-width: 639px) {
+  .human-submit input:not([type='radio']),
+  .human-submit textarea {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .human-submit button,
+  .human-submit label:has(input[type='radio']) {
+    min-height: 44px;
+  }
+
+  .human-submit label:has(input[type='radio']):focus-within {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -3px;
+  }
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+/* ── 覆盖 light 主题配色，对齐 sabio 后台 (daisyUI v5 CSS 变量) ── */
+[data-theme="light"] {
+  --color-primary: oklch(67.24% 0.1308 38.756);
+  --color-primary-content: oklch(100% 0 0);
+  --color-secondary: oklch(59.40% 0.0316 65.436);
+  --color-secondary-content: oklch(100% 0 0);
+  --color-accent: oklch(61.71% 0.1375 39.043);
+  --color-accent-content: oklch(100% 0 0);
+  --color-neutral: oklch(28.68% 0.0084 75.249);
+  --color-neutral-content: oklch(94.68% 0.0086 84.573);
+  --color-base-100: oklch(97.03% 0.0070 88.642);
+  --color-base-200: oklch(93.52% 0.0103 81.795);
+  --color-base-300: oklch(89.31% 0.0121 79.781);
+  --color-base-content: oklch(21.78% 0 0);
+  --color-info: oklch(62.31% 0.1880 259.815);
+  --color-info-content: oklch(100% 0 0);
+  --color-success: oklch(72.27% 0.1920 149.579);
+  --color-success-content: oklch(100% 0 0);
+  --color-warning: oklch(76.86% 0.1647 70.080);
+  --color-warning-content: oklch(100% 0 0);
+  --color-error: oklch(63.68% 0.2078 25.331);
+  --color-error-content: oklch(100% 0 0);
+  --radius-selector: 0.25rem;
+  --radius-field: 0.1875rem;
+  --radius-box: 0.25rem;
+  --size-selector: 0.1875rem;
+  --size-field: 0.25rem;
+  --depth: 0;
+}
+
+/* ── 覆盖 dark 主题配色，使用 dracula 配色对齐 sabio 后台 ── */
+[data-theme="dark"] {
+  --color-base-100: oklch(28.822% 0.022 277.508);
+  --color-base-200: oklch(26.805% 0.02 277.508);
+  --color-base-300: oklch(24.787% 0.019 277.508);
+  --color-base-content: oklch(97.747% 0.007 106.545);
+  --color-primary: oklch(75.461% 0.183 346.812);
+  --color-primary-content: oklch(15.092% 0.036 346.812);
+  --color-secondary: oklch(74.202% 0.148 301.883);
+  --color-secondary-content: oklch(14.84% 0.029 301.883);
+  --color-accent: oklch(83.392% 0.124 66.558);
+  --color-accent-content: oklch(16.678% 0.024 66.558);
+  --color-neutral: oklch(39.445% 0.032 275.524);
+  --color-neutral-content: oklch(87.889% 0.006 275.524);
+  --color-info: oklch(88.263% 0.093 212.846);
+  --color-info-content: oklch(17.652% 0.018 212.846);
+  --color-success: oklch(87.099% 0.219 148.024);
+  --color-success-content: oklch(17.419% 0.043 148.024);
+  --color-warning: oklch(95.533% 0.134 112.757);
+  --color-warning-content: oklch(19.106% 0.026 112.757);
+  --color-error: oklch(68.22% 0.206 24.43);
+  --color-error-content: oklch(13.644% 0.041 24.43);
+  --radius-selector: 0.25rem;
+  --radius-field: 0.1875rem;
+  --radius-box: 0.25rem;
+  --size-selector: 0.1875rem;
+  --size-field: 0.25rem;
+  --depth: 0;
+}
+
+/* ── 全局样式对齐 ──────────────────────────────────────────────── */
+:root {
+  --animation-btn: 0.1s;
+  --animation-input: 0.1s;
+  --btn-focus-scale: 0.98;
+}
+
+/* daisyUI v5 在 Tailwind v3 下 btn 的 color/background-color 未正确
+   使用 --btn-fg/--btn-bg 变量，直接修复 */
+.btn {
+  color: var(--btn-fg) !important;
+  background-color: var(--btn-bg) !important;
+  padding-inline: var(--btn-p) !important;
+  font-weight: 600 !important;
+}
+
+.input-bordered, .select-bordered {
+  border-width: 1px !important;
+  border-style: solid !important;
+  border-color: color-mix(in oklch, var(--color-base-content) 20%, transparent) !important;
+}
+
+.input, .select {
+  padding-inline: 0.75rem !important;
+}
+
+.card {
+  box-shadow: 0 1px 4px 0 rgb(0 0 0 / 0.10);
+}
+
+.divider {
+  opacity: 0.5;
+}
+
+.shadow-xl {
+  box-shadow: 0 2px 12px 0 rgb(0 0 0 / 0.10);
+}
+.shadow-lg {
+  box-shadow: 0 1px 6px 0 rgb(0 0 0 / 0.08);
+}
